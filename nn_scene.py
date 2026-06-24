@@ -24,7 +24,8 @@ from manim import *
 # Shared constants
 # --------------------------------------------------------------------------- #
 ASSETS_DIR = os.path.join(os.path.dirname(__file__), "assets")
-CAT_IMAGE = os.path.join(ASSETS_DIR, "Cat03_32x32.jpg")
+CAT_IMAGE = os.path.join(ASSETS_DIR, "cat.jpg")
+DOG_IMAGE = os.path.join(ASSETS_DIR, "dog.jpg")
 
 FORWARD_COLOR = YELLOW
 BACKWARD_COLOR = RED
@@ -40,7 +41,7 @@ class NeuralNetworkMobject(VGroup):
     Public attributes after construction:
         layers        VGroup of per-layer VGroups (the visible neuron columns).
         layer_neurons list[VGroup] of the *connectable* neuron circles per layer.
-        edge_groups   VGroup with one VGroup of lines per gap between layers.
+        edge_groups   VGroup with one VcGroup of lines per gap between layers.
     """
 
     def __init__(
@@ -157,11 +158,12 @@ def build_network(layer_sizes, center=True, **kwargs):
 
 def show_network(scene, network, run_time=2.0):
     """Animate the network into existence: edges grow in, then neurons pop on top."""
-    scene.play(Create(network.edge_groups), run_time=run_time * 0.6)
     scene.play(
         LaggedStart(*[GrowFromCenter(layer) for layer in network.layers], lag_ratio=0.2),
         run_time=run_time * 0.4,
     )
+    scene.play(Create(network.edge_groups), run_time=run_time * 0.6)
+    
 
 
 def _flash_edges(scene, edge_group, color, reverse, run_time):
@@ -239,7 +241,7 @@ class NetworkIntroScene(Scene):
 
 
 class CatClassificationScene(Scene):
-    """Classify a cat image; the network (wrongly) outputs 0.2."""
+    """A trained network classifies correctly: cat -> 0.9, dog -> 0.1."""
 
     def construct(self):
         title = Text("Cat or not?").to_edge(UP)
@@ -247,7 +249,7 @@ class CatClassificationScene(Scene):
         cat = ImageMobject(CAT_IMAGE)
         cat.set(height=2.4).to_edge(LEFT, buff=1.0)
 
-        network = build_network([6, 4, 4, 1], center=False)
+        network = build_network([8, 4, 4, 1], center=False)
         network.next_to(cat, RIGHT, buff=1.5)
         Group(cat, network).move_to(0.3 * DOWN)
 
@@ -260,17 +262,41 @@ class CatClassificationScene(Scene):
         self.play(GrowArrow(arrow))
         show_network(self, network)
 
+        # --- 1. Cat -> 0.9 (correct) -------------------------------------- #
         out = network.set_output_label(0.0)
         self.add(out)
         feed_forward(self, network)
-        self.play(ChangeDecimalToValue(out, 0.2), run_time=1.2)
-        self.play(Indicate(out, color=BACKWARD_COLOR))
+        self.play(ChangeDecimalToValue(out, 0.9), run_time=1.2)
+        self.play(Indicate(out, color=GREEN))
 
-        caption = VGroup(
-            MathTex(r"\hat{y} = 0.2", color=FORWARD_COLOR),
-            Text("should be 1.0 — wrong!", font_size=24, color=BACKWARD_COLOR),
-        ).arrange(DOWN, buff=0.2).next_to(network, DOWN, buff=0.5)
-        self.play(Write(caption))
+        cat_caption = VGroup(
+            MathTex(r"\hat{y} = 0.9", color=FORWARD_COLOR),
+            Text("cat — correct!", font_size=24, color=GREEN),
+        ).arrange(DOWN, buff=0.2).next_to(network, DOWN, buff=0.02)
+        self.play(Write(cat_caption))
+        self.wait(1.0)
+
+        # --- 2. Swap cat -> dog, feed-forward again -> 0.1 (correct) ------- #
+        dog = ImageMobject(DOG_IMAGE)
+        dog.set(height=2.4).move_to(cat)
+        self.play(
+            FadeOut(cat, shift=LEFT),
+            FadeIn(dog, shift=LEFT),
+            FadeOut(cat_caption),
+            ChangeDecimalToValue(out, 0.0),
+        )
+        out.set_color(FORWARD_COLOR)
+        self.wait(0.3)
+
+        feed_forward(self, network)
+        self.play(ChangeDecimalToValue(out, 0.1), run_time=1.2)
+        self.play(Indicate(out, color=GREEN))
+
+        dog_caption = VGroup(
+            MathTex(r"\hat{y} = 0.1", color=FORWARD_COLOR),
+            Text("not a cat — correct!", font_size=24, color=GREEN),
+        ).arrange(DOWN, buff=0.2).next_to(network, DOWN, buff=0.02)
+        self.play(Write(dog_caption))
         self.wait(1.0)
 
 
@@ -284,24 +310,45 @@ class BackpropScene(Scene):
         cat.set(height=2.4).to_edge(LEFT, buff=1.0)
         network = build_network([6, 4, 4, 1], center=False)
         network.next_to(cat, RIGHT, buff=1.5)
-        Group(cat, network).move_to(ORIGIN).to_edge(RIGHT, buff=0.5)
-        out = network.set_output_label(0.2, color=BACKWARD_COLOR)
+        Group(cat, network).move_to(ORIGIN)
+        arrow = Arrow(
+            cat.get_right(), network.input_layer.get_left(), buff=0.2, color=GREY_B
+        )
 
-        # Start from the cat-classification end-state.
-        self.add(cat, network, out)
         self.play(Write(title))
+        self.play(FadeIn(cat, shift=RIGHT), GrowArrow(arrow))
+        show_network(self, network)
+
+        # --- Feed-forward the cat to a WRONG 0.2 -------------------------- #
+        out = network.set_output_label(0.0)
+        self.add(out)
+        feed_forward(self, network)
+        self.play(ChangeDecimalToValue(out, 0.2), run_time=1.2)
+        out.set_color(BACKWARD_COLOR)
+        self.play(Indicate(out, color=BACKWARD_COLOR))
+
+        caption = VGroup(
+            MathTex(r"\hat{y} = 0.2", color=BACKWARD_COLOR),
+            Text("should be ~1.0 — wrong!", font_size=24, color=BACKWARD_COLOR),
+        ).arrange(DOWN, buff=0.2).next_to(network, DOWN, buff=0.2)
+        self.play(Write(caption))
+        self.wait(0.6)
 
         # Remove the cat and centralize the network (label rides along with it).
         self.play(
             FadeOut(cat, shift=LEFT),
+            FadeOut(arrow),
+            FadeOut(caption),
             Group(network, out).animate.move_to(ORIGIN),
         )
         self.wait(0.3)
 
-        back_propagate(self, network)
-
+        # Show the derivatives first, then let the backward pass fill them in.
         labels = derivative_labels(network)
         self.play(LaggedStart(*[Write(l) for l in labels], lag_ratio=0.3))
+        self.wait(0.5)
+
+        back_propagate(self, network)
         self.wait(1.0)
 
 
@@ -380,7 +427,8 @@ class FullStoryScene(Scene):
             FadeOut(loss),
             Group(network, out).animate.move_to(ORIGIN),
         )
-        back_propagate(self, network)
         labels = derivative_labels(network)
         self.play(LaggedStart(*[Write(l) for l in labels], lag_ratio=0.3))
+        self.wait(0.5)
+        back_propagate(self, network)
         self.wait(1.5)

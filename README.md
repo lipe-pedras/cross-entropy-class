@@ -15,10 +15,10 @@ source ~/.venvs/manim/bin/activate     # Manim CE 0.20.1 already installed here
 # or, fresh:  python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 ```
 
-## Run (interactive OpenGL window)
+## Run (1080p@60fps)
 
 ```bash
-manim --renderer=opengl --enable_gui -p nn_scene.py FullStoryScene
+manim nn_scene.py FullStoryScene
 ```
 
 `-p` opens a live OpenGL preview you can pan/zoom. Swap `FullStoryScene` for any
@@ -33,9 +33,3 @@ individual scene below.
 | `BackpropScene`         | Removes the cat, centralizes the net, propagates the error backward with a `Wiggle` "punishment" per layer, and labels each `∂L/∂Wᵢ`. |
 | `CrossEntropyScene`     | Sweeps everything away and reveals the cross-entropy loss formula. |
 | `FullStoryScene`        | The whole narrative end-to-end (feed-forward → `0.2` → loss `≈1.61` → backprop). |
-
-## Plain video file (no GUI)
-
-```bash
-manim -ql --renderer=cairo nn_scene.py FullStoryScene
-```
